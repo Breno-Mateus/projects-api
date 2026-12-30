@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: projects-api
+    runtime: node
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /
+    envVars:
+      - key: GITHUB_USERNAME
+        sync: false
+      - key: PORTFOLIO_TOPIC
+        value: portfolio
