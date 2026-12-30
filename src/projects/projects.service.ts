@@ -1,4 +1,4 @@
-import { Injectable, HttpException, HttpStatus } from '@nestjs/common';
+import { Injectable, HttpException, HttpStatus, Logger } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import { ConfigService } from '@nestjs/config';
 import { firstValueFrom } from 'rxjs';
@@ -7,6 +7,7 @@ import { ProjectResponseDto } from './dto/project-response.dto.js';
 
 @Injectable()
 export class ProjectsService {
+  private readonly logger = new Logger(ProjectsService.name);
   constructor(
     private readonly httpService: HttpService,
     private readonly configService: ConfigService,
@@ -34,20 +35,29 @@ export class ProjectsService {
         }),
       );
 
-      return data
-        .filter((repo) => repo.topics && repo.topics.includes(topic))
-        .map((repo) => ({
-          id: repo.id,
+      const selectedRepos = data.filter((repo) => repo.topics?.includes(topic));
+      return await Promise.all(selectedRepos.map(async (repo) => {
+        let image: string | null = null;
+        try {
+          const contentUrl = `https://api.github.com/repos/${username}/${repo.name}/contents/src/assets/imgs/banner.png`;
+          const content = await firstValueFrom(
+            this.httpService.get<{ download_url: string }>(contentUrl, {
+              headers: { Accept: 'application/vnd.github+json' },
+            }),
+          );
+          image = content.data.download_url;
+        } catch (error) {
+          this.logger.warn(`Imagem src/assets/imgs/banner.png não encontrada em ${repo.name}`);
+        }
+        return {
           name: repo.name,
+          link: repo.html_url,
+          image,
           description: repo.description ?? 'Sem descrição disponível.',
-          repoUrl: repo.html_url,
-          liveUrl: repo.homepage || null,
-          topics: repo.topics,
-          language: repo.language,
-          stars: repo.stargazers_count,
-          updatedAt: repo.updated_at,
-        }));
+        };
+      }));
     } catch (error) {
+      this.logger.error('Erro ao buscar repositórios no GitHub', error);
       throw new HttpException(
         'Erro ao buscar repositórios no GitHub',
         HttpStatus.BAD_GATEWAY,
